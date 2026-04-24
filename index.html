@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오늘 뭐 먹지? 🍽️</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(28px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bounceEmoji {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50%       { transform: translateY(-14px) scale(1.08); }
+    }
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position:  200% 0; }
+    }
+    @keyframes confettiFall {
+      0%   { transform: translateY(-20px) rotate(0deg);   opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    @keyframes slideUp {
+      from { transform: translateY(80px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+    @keyframes popIn {
+      0%   { transform: scale(0.7); opacity: 0; }
+      70%  { transform: scale(1.08); }
+      100% { transform: scale(1);   opacity: 1; }
+    }
+
+    .fade-in-up  { animation: fadeInUp  0.55s cubic-bezier(0.16,1,0.3,1) both; }
+    .bounce-emoji{ animation: bounceEmoji 2.2s ease-in-out infinite; }
+    .pop-in      { animation: popIn 0.45s cubic-bezier(0.16,1,0.3,1) both; }
+
+    .skeleton {
+      background: linear-gradient(90deg, #f0f0f0 25%, #e4e4e4 50%, #f0f0f0 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite;
+    }
+
+    .card-shadow { box-shadow: 0 4px 6px -1px rgba(0,0,0,0.04), 0 20px 50px -10px rgba(0,0,0,0.13); }
+
+    .btn-main {
+      background: linear-gradient(135deg, #9B2335 0%, #5C0018 100%);
+      transition: all 0.2s cubic-bezier(0.16,1,0.3,1);
+      box-shadow: 0 4px 20px rgba(128,0,32,0.35);
+    }
+    .btn-main:hover:not(:disabled)  { transform: translateY(-2px) scale(1.02); box-shadow: 0 8px 30px rgba(128,0,32,0.45); }
+    .btn-main:active:not(:disabled) { transform: scale(0.96); }
+    .btn-main:disabled               { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-sub { transition: all 0.15s ease; }
+    .btn-sub:hover  { background: #f9fafb; }
+    .btn-sub:active { transform: scale(0.96); }
+
+    .confetti-piece {
+      position: fixed;
+      font-size: 1.4rem;
+      pointer-events: none;
+      z-index: 999;
+      animation: confettiFall linear forwards;
+    }
+
+    .toast-wrap { animation: slideUp 0.4s cubic-bezier(0.16,1,0.3,1) both; }
+
+    .rounded-card { border-radius: 2rem; }
+
+    /* roulette emoji swap feel */
+    #rouletteEmoji { display: inline-block; transition: transform 0.06s ease; }
+  </style>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-orange-50 via-rose-50 to-pink-100">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-7 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div class="toast-wrap bg-gray-900 text-white text-sm font-semibold px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 whitespace-nowrap">
+      <span id="toastMsg">🎉 맛있게 드세요!</span>
+    </div>
+  </div>
+
+  <div class="max-w-sm mx-auto px-4 pt-12 pb-8 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="text-center mb-10 fade-in-up">
+      <p class="text-xs font-bold text-rose-400 tracking-[0.22em] uppercase mb-3">매일 고민하는 당신을 위해</p>
+      <h1 class="text-4xl font-black text-gray-900 leading-tight tracking-tight">
+        오늘 <span class="text-transparent bg-clip-text bg-gradient-to-r from-rose-500 to-orange-400">뭐 먹지?</span>
+      </h1>
+      <p class="text-gray-400 text-sm mt-2.5 font-medium">버튼 하나로 식사 고민 끝</p>
+    </header>
+
+    <!-- Content -->
+    <main class="flex-1 flex flex-col justify-center">
+
+      <!-- Empty State -->
+      <div id="stateEmpty" class="text-center py-6 fade-in-up" style="animation-delay:.1s">
+        <div class="text-8xl mb-5 bounce-emoji">🤔</div>
+        <p class="text-gray-700 font-bold text-xl mb-1">아직 결정 못 했죠?</p>
+        <p class="text-gray-400 text-sm">아래 버튼 한 번만 눌러봐요 👇</p>
+      </div>
+
+      <!-- Loading State -->
+      <div id="stateLoading" class="hidden">
+        <div class="bg-white rounded-3xl p-8 card-shadow text-center">
+          <div class="text-8xl mb-5 leading-none">
+            <span id="rouletteEmoji">🍽️</span>
+          </div>
+          <div class="space-y-3 mb-5">
+            <div class="skeleton h-5 rounded-full w-3/5 mx-auto"></div>
+            <div class="skeleton h-4 rounded-full w-2/5 mx-auto"></div>
+            <div class="skeleton h-4 rounded-full w-3/4 mx-auto"></div>
+          </div>
+          <p id="loadingText" class="text-gray-400 text-sm font-medium">🎲 맛있는 거 고르는 중...</p>
+        </div>
+      </div>
+
+      <!-- Result State -->
+      <div id="stateResult" class="hidden"></div>
+
+    </main>
+
+    <!-- Buttons -->
+    <div class="mt-8 space-y-3">
+      <button id="btnSpin" onclick="handleSpin()"
+        class="btn-main w-full text-white font-bold text-base py-4 rounded-2xl">
+        🎲 오늘의 메뉴 뽑기
+      </button>
+      <button id="btnRetry" onclick="handleSpin()"
+        class="btn-sub hidden w-full bg-white text-gray-500 font-semibold text-sm py-3.5 rounded-2xl border border-gray-200 card-shadow">
+        🔄 마음에 안 들어요, 다시!
+      </button>
+    </div>
+
+    <p class="text-center text-gray-300 text-xs mt-6 font-medium">오늘도 맛있는 하루 되세요 ✨</p>
+  </div>
+
+  <script>
+    const foods = [
+      {
+        emoji: '🍜', name: '라멘',       category: '일식',
+        badgeClass: 'bg-amber-100 text-amber-700',
+        cardFrom:   'from-amber-50',  cardTo: 'to-orange-50',
+        btnFrom:    'from-amber-400', btnTo:  'to-orange-400',
+        btnShadow:  'rgba(251,146,60,0.4)',
+        tags: ['따뜻한', '진한국물', '든든한'],
+        desc: '진하고 깊은 국물이 생각날 때. 라멘 한 그릇으로 하루를 꽉 채워봐요.',
+      },
+      {
+        emoji: '🍕', name: '피자',       category: '양식',
+        badgeClass: 'bg-red-100 text-red-600',
+        cardFrom: 'from-red-50',    cardTo: 'to-orange-50',
+        btnFrom:  'from-red-400',   btnTo:  'to-orange-400',
+        btnShadow: 'rgba(248,113,113,0.4)',
+        tags: ['치즈가득', '나눠먹기', '기분전환'],
+        desc: '쭉 늘어나는 치즈와 바삭한 도우. 오늘은 피자의 날이에요!',
+      },
+      {
+        emoji: '🍗', name: '치킨',       category: '한식',
+        badgeClass: 'bg-yellow-100 text-yellow-700',
+        cardFrom: 'from-yellow-50', cardTo: 'to-amber-50',
+        btnFrom:  'from-yellow-400',btnTo:  'to-amber-400',
+        btnShadow: 'rgba(250,204,21,0.45)',
+        tags: ['바삭바삭', '맥주안주', '언제나 정답'],
+        desc: '황금빛 바삭함과 촉촉한 속살. 치킨은 언제나 정답이에요.',
+      },
+      {
+        emoji: '🥘', name: '김치찌개',   category: '한식',
+        badgeClass: 'bg-rose-100 text-rose-600',
+        cardFrom: 'from-rose-50',   cardTo: 'to-pink-50',
+        btnFrom:  'from-rose-400',  btnTo:  'to-pink-400',
+        btnShadow: 'rgba(251,113,133,0.4)',
+        tags: ['집밥감성', '얼큰한', '속이풀려'],
+        desc: '잘 익은 김치로 끓인 얼큰한 찌개. 한국인의 소울 푸드.',
+      },
+      {
+        emoji: '🍣', name: '초밥',       category: '일식',
+        badgeClass: 'bg-sky-100 text-sky-600',
+        cardFrom: 'from-sky-50',    cardTo: 'to-cyan-50',
+        btnFrom:  'from-sky-400',   btnTo:  'to-cyan-400',
+        btnShadow: 'rgba(56,189,248,0.4)',
+        tags: ['신선한', '가볍게', '특별한날'],
+        desc: '신선한 생선과 촉촉한 밥이 만나는 완벽한 조합.',
+      },
+      {
+        emoji: '🍝', name: '파스타',     category: '양식',
+        badgeClass: 'bg-emerald-100 text-emerald-700',
+        cardFrom: 'from-emerald-50',cardTo: 'to-teal-50',
+        btnFrom:  'from-emerald-400',btnTo: 'to-teal-400',
+        btnShadow: 'rgba(52,211,153,0.4)',
+        tags: ['감성적인', '데이트', '분위기있는'],
+        desc: '알덴테로 삶은 면에 진한 소스. 오늘은 이탈리안 기분!',
+      },
+      {
+        emoji: '🍔', name: '햄버거',     category: '패스트푸드',
+        badgeClass: 'bg-orange-100 text-orange-700',
+        cardFrom: 'from-orange-50', cardTo: 'to-yellow-50',
+        btnFrom:  'from-orange-400',btnTo:  'to-yellow-400',
+        btnShadow: 'rgba(251,146,60,0.4)',
+        tags: ['든든한', '빠르게', '손이바빠'],
+        desc: '두툼한 패티와 신선한 채소. 손에 들고 먹는 행복이에요.',
+      },
+      {
+        emoji: '🌮', name: '타코',       category: '멕시칸',
+        badgeClass: 'bg-lime-100 text-lime-700',
+        cardFrom: 'from-lime-50',   cardTo: 'to-green-50',
+        btnFrom:  'from-lime-400',  btnTo:  'to-green-400',
+        btnShadow: 'rgba(163,230,53,0.4)',
+        tags: ['이색적인', '도전적인', '인스타감성'],
+        desc: '바삭한 또르띠야에 아보카도와 살사소스. 오늘은 이색 한 끼!',
+      },
+      {
+        emoji: '🍜', name: '짜장면',     category: '중식',
+        badgeClass: 'bg-stone-200 text-stone-700',
+        cardFrom: 'from-stone-50',  cardTo: 'to-zinc-50',
+        btnFrom:  'from-stone-500', btnTo:  'to-zinc-500',
+        btnShadow: 'rgba(120,113,108,0.35)',
+        tags: ['기념일', '국민음식', '배달의정석'],
+        desc: '춘장의 구수함이 입맛을 돋우는 한국인의 국민 음식.',
+      },
+      {
+        emoji: '🥗', name: '샐러드',     category: '건강식',
+        badgeClass: 'bg-green-100 text-green-700',
+        cardFrom: 'from-green-50',  cardTo: 'to-emerald-50',
+        btnFrom:  'from-green-400', btnTo:  'to-emerald-400',
+        btnShadow: 'rgba(74,222,128,0.4)',
+        tags: ['가볍게', '건강하게', '다이어트'],
+        desc: '신선한 채소와 드레싱으로 오늘은 가볍고 건강하게!',
+      },
+      {
+        emoji: '🍖', name: '삼겹살',     category: '한식',
+        badgeClass: 'bg-pink-100 text-pink-700',
+        cardFrom: 'from-pink-50',   cardTo: 'to-rose-50',
+        btnFrom:  'from-pink-400',  btnTo:  'to-rose-400',
+        btnShadow: 'rgba(244,114,182,0.4)',
+        tags: ['회식', '소주한잔', '주말저녁'],
+        desc: '불판 위 지글지글 삼겹살. 오늘은 고기 먹는 날이에요!',
+      },
+      {
+        emoji: '🍛', name: '카레',       category: '퓨전',
+        badgeClass: 'bg-yellow-100 text-yellow-700',
+        cardFrom: 'from-yellow-50', cardTo: 'to-orange-50',
+        btnFrom:  'from-yellow-500',btnTo:  'to-orange-500',
+        btnShadow: 'rgba(234,179,8,0.4)',
+        tags: ['향긋한', '든든한', '편안한'],
+        desc: '황금빛 카레 소스가 밥에 스며들 때. 심플하지만 완벽한 한 끼.',
+      },
+    ];
+
+    const allEmojis   = foods.map(f => f.emoji);
+    const loadingTexts = ['🎲 맛있는 거 고르는 중...', '🤔 진짜 뭐가 좋을까요...', '✨ 거의 다 됐어요...'];
+    let lastIndex = -1;
+    let rouletteTimer = null;
+
+    /* --- State helpers --- */
+    function showState(name) {
+      ['stateEmpty', 'stateLoading', 'stateResult'].forEach(id =>
+        document.getElementById(id).classList.add('hidden')
+      );
+      document.getElementById('state' + name).classList.remove('hidden');
+    }
+
+    /* --- Main spin logic --- */
+    function handleSpin() {
+      if (rouletteTimer) return;
+
+      const btnSpin  = document.getElementById('btnSpin');
+      const btnRetry = document.getElementById('btnRetry');
+      btnSpin.disabled = true;
+
+      showState('Loading');
+
+      const rouletteEl   = document.getElementById('rouletteEmoji');
+      const loadingTextEl = document.getElementById('loadingText');
+
+      let count = 0;
+      const totalSteps = 34;
+
+      function step() {
+        // emoji swap
+        rouletteEl.style.transform = 'scale(0.85)';
+        setTimeout(() => { rouletteEl.style.transform = 'scale(1)'; }, 60);
+        rouletteEl.textContent = allEmojis[count % allEmojis.length];
+
+        // update loading text
+        loadingTextEl.textContent = loadingTexts[Math.floor(count / 10) % loadingTexts.length];
+
+        count++;
+
+        // speed curve: fast → slow
+        const delay = count < 14 ? 80 : count < 24 ? 140 : count < 30 ? 230 : 350;
+
+        if (count < totalSteps) {
+          rouletteTimer = setTimeout(step, delay);
+        } else {
+          rouletteTimer = null;
+          pickAndShow();
+          btnSpin.disabled = false;
+          btnRetry.classList.remove('hidden');
+        }
+      }
+
+      rouletteTimer = setTimeout(step, 80);
+    }
+
+    function pickAndShow() {
+      let idx;
+      do { idx = Math.floor(Math.random() * foods.length); }
+      while (idx === lastIndex && foods.length > 1);
+      lastIndex = idx;
+      renderResult(foods[idx]);
+    }
+
+    /* --- Render result card --- */
+    function renderResult(food) {
+      const el = document.getElementById('stateResult');
+      el.innerHTML = `
+        <div class="pop-in">
+          <div class="bg-gradient-to-br ${food.cardFrom} ${food.cardTo} rounded-card p-7 card-shadow border border-white/70 relative overflow-hidden">
+
+            <!-- Baseball decoration -->
+            <div style="position:absolute;bottom:-38px;right:-38px;opacity:0.13;pointer-events:none;transform:rotate(20deg);">
+              <svg width="155" height="155" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="50" cy="50" r="46" fill="white" stroke="#e5e7eb" stroke-width="2"/>
+                <path d="M 35 10 C 10 25, 10 75, 35 90" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+                <path d="M 65 10 C 90 25, 90 75, 65 90" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+                <line x1="30" y1="20" x2="22" y2="26" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="23" y1="35" x2="15" y2="39" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="20" y1="50" x2="12" y2="50" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="23" y1="65" x2="15" y2="61" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="30" y1="80" x2="22" y2="74" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="70" y1="20" x2="78" y2="26" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="77" y1="35" x2="85" y2="39" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="80" y1="50" x2="88" y2="50" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="77" y1="65" x2="85" y2="61" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+                <line x1="70" y1="80" x2="78" y2="74" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <div class="flex items-center justify-between mb-5">
+              <span class="text-xs font-bold px-3 py-1.5 rounded-full ${food.badgeClass}">${food.category}</span>
+              <span class="text-xs text-gray-400 font-medium">✨ 오늘의 추천</span>
+            </div>
+
+            <div class="text-center my-4">
+              <span class="text-9xl bounce-emoji inline-block leading-none">${food.emoji}</span>
+            </div>
+
+            <h2 class="text-center text-3xl font-black text-gray-900 mt-3 mb-2">${food.name}</h2>
+            <p class="text-center text-gray-500 text-sm leading-relaxed mb-5">${food.desc}</p>
+
+            <div class="flex flex-wrap justify-center gap-2 mb-6">
+              ${food.tags.map(t => `
+                <span class="text-xs font-semibold bg-white/70 text-gray-600 px-3 py-1.5 rounded-full border border-white shadow-sm backdrop-blur-sm">#${t}</span>
+              `).join('')}
+            </div>
+
+            <button
+              onclick="handleDecide('${food.name}')"
+              style="background: linear-gradient(135deg, var(--b1), var(--b2)); box-shadow: 0 4px 18px ${food.btnShadow};"
+              class="w-full text-white font-bold text-sm py-3.5 rounded-2xl hover:brightness-105 hover:scale-[1.02] active:scale-[0.96] transition-all duration-150"
+              data-from="${food.btnFrom}" data-to="${food.btnTo}"
+              id="decideBtn"
+            >
+              👍 이걸로 결정!
+            </button>
+          </div>
+        </div>
+      `;
+
+      // CSS variable trick for dynamic Tailwind gradient colors
+      const btn = document.getElementById('decideBtn');
+      const fromColor = getComputedColor(food.btnFrom);
+      const toColor   = getComputedColor(food.btnTo);
+      btn.style.setProperty('--b1', fromColor);
+      btn.style.setProperty('--b2', toColor);
+
+      showState('Result');
+    }
+
+    // Map Tailwind-like class names to actual hex colors
+    const colorMap = {
+      'from-amber-400':'#fbbf24', 'to-orange-400':'#fb923c',
+      'from-red-400':'#f87171',   'to-orange-400':'#fb923c',
+      'from-yellow-400':'#facc15','to-amber-400':'#fbbf24',
+      'from-rose-400':'#fb7185',  'to-pink-400':'#f472b6',
+      'from-sky-400':'#38bdf8',   'to-cyan-400':'#22d3ee',
+      'from-emerald-400':'#34d399','to-teal-400':'#2dd4bf',
+      'from-orange-400':'#fb923c','to-yellow-400':'#facc15',
+      'from-lime-400':'#a3e635',  'to-green-400':'#4ade80',
+      'from-stone-500':'#78716c', 'to-zinc-500':'#71717a',
+      'from-green-400':'#4ade80', 'to-emerald-400':'#34d399',
+      'from-pink-400':'#f472b6',  'to-rose-400':'#fb7185',
+      'from-yellow-500':'#eab308','to-orange-500':'#f97316',
+    };
+    function getComputedColor(cls) {
+      return colorMap[cls] || '#fb923c';
+    }
+
+    /* --- Decide + celebration --- */
+    function handleDecide(name) {
+      launchConfetti();
+      showToast(`🎉 ${name} 맛있게 드세요!`);
+    }
+
+    function showToast(msg) {
+      const wrap = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      wrap.classList.remove('hidden');
+      // re-trigger animation
+      const inner = wrap.firstElementChild;
+      inner.classList.remove('toast-wrap');
+      void inner.offsetWidth;
+      inner.classList.add('toast-wrap');
+      clearTimeout(wrap._timer);
+      wrap._timer = setTimeout(() => wrap.classList.add('hidden'), 3200);
+    }
+
+    function launchConfetti() {
+      const pieces = ['🎉','✨','🍽️','🎊','⭐','🌟','🥳','🎈'];
+      for (let i = 0; i < 16; i++) {
+        setTimeout(() => {
+          const el = document.createElement('div');
+          el.className = 'confetti-piece';
+          el.textContent = pieces[Math.floor(Math.random() * pieces.length)];
+          el.style.left = (5 + Math.random() * 90) + 'vw';
+          el.style.top = '-30px';
+          el.style.animationDuration = (1.4 + Math.random() * 1.4) + 's';
+          document.body.appendChild(el);
+          setTimeout(() => el.remove(), 3000);
+        }, i * 70);
+      }
+    }
+  </script>
+</body>
+</html>
